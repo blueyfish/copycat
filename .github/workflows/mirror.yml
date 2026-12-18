@@ -72,11 +72,20 @@ jobs:
             echo "Repository is already up to date. Skipping clone."
             exit 0
           fi
-          
-          # Execute operations
-          echo "Cloning bare repository from Codeberg..."
-          git clone --bare "$SRC_URL" current_repo.git
-          cd current_repo.git
+
+          git config --global protocol.version 2 # Git Protocol v2
+          git config --global fetch.parallel 0 # Parallel Fetching
+
+          # Try cloning existing mirror from GitHub first (super fast internal network)
+          if git clone --bare "$TGT_URL" current_repo.git 2>/dev/null; then
+            cd current_repo.git
+            # Fetch only new objects/refs from Codeberg and prune deleted ones
+            git fetch --prune "$SRC_URL" "+refs/heads/*:refs/heads/*" "+refs/tags/*:refs/tags/*"
+          else
+            # Fallback for brand-new/empty GitHub repositories
+            git clone --bare "$SRC_URL" current_repo.git
+            cd current_repo.git
+          fi
 
           echo "Pushing mirror to github.com/blueyfish/${{ matrix.repo_name }}..."
           git push --mirror "$TGT_URL"
