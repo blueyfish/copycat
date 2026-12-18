@@ -2,7 +2,7 @@ name: Mirror Repositories
 
 on:
   schedule:
-    - cron: '0 0 * * *' # Automatically runs once daily at 00:00 (midnight)
+    - cron: '0 */6 * * *' # Automatically runs 4 times daily (every 6 hours in UTC)
   workflow_dispatch: # Allows you to trigger it manually via the UI button
 
 jobs:
@@ -58,11 +58,21 @@ jobs:
           # Your single Personal Access Token stored in Settings > Secrets
           MIRROR_TOKEN: ${{ secrets.BULK_MIRROR_PAT }} 
         run: |
-          # 1. Construct uniform URLs using the same token
+          # Construct uniform URLs using the same token
           SRC_URL="https://codeberg.org/TipzTeam/${{ matrix.repo_name }}.git"
           TGT_URL="https://x-access-token:${MIRROR_TOKEN}@github.com/blueyfish/${{ matrix.repo_name }}.git"
 
-          # 2. Execute operations
+          # Check whether remote refs differ
+          echo "Checking refs for ${{ matrix.repo_name }}..."
+          SRC_REFS=$(git ls-remote --heads --tags "$SRC_URL" | sort)
+          TGT_REFS=$(git ls-remote --heads --tags "$TGT_URL" 2>/dev/null | sort || true)
+
+          if [ "$SRC_REFS" = "$TGT_REFS" ]; then
+            echo "Repository is already up to date. Skipping clone."
+            exit 0
+          fi
+          
+          # Execute operations
           echo "Cloning bare repository from Codeberg..."
           git clone --bare "$SRC_URL" current_repo.git
           cd current_repo.git
